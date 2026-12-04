@@ -26,7 +26,9 @@ See COPYING and COPYING.LESSER for license details.
 
 
 pattern = re.compile(
-    "(\"{3}|'{3}|[/][*])\n\\([*]\\)~(.+?)~\\([*]\\)\n(\"{3}|'{3}|[*][/])(\r\n|\r|\n)*",
+    r"""^(?:(?P<quotes>"{3}|'{3})|/\*)[ \t]*\n"""
+    r"\(\*\)~.+?~\(\*\)[ \t]*\n"
+    r"(?(quotes)(?P=quotes)|\*/)[ \t]*$\n*",
     re.DOTALL | re.MULTILINE,
 )
 
@@ -91,18 +93,17 @@ def write_header(file_name, license_txt, delete_header=False, dry_run: bool = Fa
     except UnicodeDecodeError:
         return
 
-    if not dry_run:
-        with open(file_name, "w") as modified:
-            if re.findall(pattern, data):
-                if delete_header:
-                    license_txt = ""
-                # if header already exists, then update, but dont add the last newline.
-                modified.write(re.sub(pattern, license_txt, data))
-            else:
-                # else write the license header
-                modified.write(license_txt + data)
-    else:
+    if dry_run:
         print(f"Would have modified {file_name}")
+        return
+
+    replacement = "" if delete_header else license_txt
+    updated, matches = pattern.subn(lambda _: replacement, data)
+    if not matches and not delete_header:
+        updated = license_txt + data
+    if updated != data:
+        with open(file_name, "w") as modified:
+            modified.write(updated)
 
 
 if __name__ == "__main__":
