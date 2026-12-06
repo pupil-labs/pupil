@@ -64,15 +64,96 @@ def test_success_notification_serialization():
 
 
 def test_failure_notification_serialization():
-    pass  # TODO: Test CalibrationFailureNotification
+    cls = CalibrationFailureNotification
+
+    serialized_sample = {
+        "subject": "calibration.failed",
+        "reason": "Not enough ref points",
+        "gazer_class_name": "FooGazer",
+        "timestamp": 123.456,
+    }
+
+    _test_notification_serialization(
+        cls=cls,
+        valid_samples=[serialized_sample],
+        invalid_samples=[
+            {**serialized_sample, "subject": "calibration.successful"},
+        ],
+    )
+
+    deserialized_sample = cls.from_dict(serialized_sample)
+
+    assert deserialized_sample.subject == "calibration.failed"
+    assert deserialized_sample.reason == "Not enough ref points"
+    assert deserialized_sample.gazer_class_name == "FooGazer"
+    assert deserialized_sample.timestamp == 123.456
+    assert deserialized_sample.record == False  # default
 
 
 def test_setup_notification_serialization():
-    pass  # TODO: Test CalibrationSetupNotification
+    cls = CalibrationSetupNotification
+
+    calib_data = {
+        "ref_list": [{"norm_pos": (0.5, 0.5), "timestamp": 1.0}],
+        "pupil_list": [{"norm_pos": (0.4, 0.6), "timestamp": 1.0}],
+    }
+    serialized_sample = {
+        "subject": "calibration.setup.v2",
+        "version": 2,
+        "gazer_class_name": "Gazer2D",
+        "timestamp": 123.456,
+        "calib_data": calib_data,
+        "record": True,
+    }
+
+    _test_notification_serialization(
+        cls=cls,
+        valid_samples=[serialized_sample],
+        invalid_samples=[
+            {**serialized_sample, "subject": "calibration.setup.v1"},
+            {**serialized_sample, "version": 1},
+        ],
+    )
+
+    deserialized_sample = cls.from_dict(serialized_sample)
+
+    assert deserialized_sample.subject == "calibration.setup.v2"
+    assert deserialized_sample.version == 2
+    assert deserialized_sample.gazer_class_name == "Gazer2D"
+    assert deserialized_sample.timestamp == 123.456
+    assert deserialized_sample.calib_data["ref_list"] == calib_data["ref_list"]
+    assert deserialized_sample.calib_data["pupil_list"] == calib_data["pupil_list"]
+    assert deserialized_sample.record == True
 
 
 def test_result_notification_serialization():
-    pass  # TODO: Test CalibrationResultNotification
+    cls = CalibrationResultNotification
+
+    serialized_sample = {
+        "subject": "calibration.result.v2",
+        "version": 2,
+        "gazer_class_name": "Gazer2D",
+        "timestamp": 123.456,
+        "params": {"right_model": {"coefs": [0.1, 0.2]}},
+    }
+
+    _test_notification_serialization(
+        cls=cls,
+        valid_samples=[serialized_sample],
+        invalid_samples=[
+            {**serialized_sample, "subject": "calibration.result.v1"},
+            {**serialized_sample, "version": 1},
+        ],
+    )
+
+    deserialized_sample = cls.from_dict(serialized_sample)
+
+    assert deserialized_sample.subject == "calibration.result.v2"
+    assert deserialized_sample.version == 2
+    assert deserialized_sample.gazer_class_name == "Gazer2D"
+    assert deserialized_sample.timestamp == 123.456
+    assert deserialized_sample.params == {"right_model": {"coefs": [0.1, 0.2]}}
+    assert deserialized_sample.record == False  # default
 
 
 ### Private helpers
