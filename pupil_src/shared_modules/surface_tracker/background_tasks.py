@@ -12,7 +12,10 @@ import csv
 import itertools
 import logging
 import os
+import pickle
+import tempfile
 import types
+import weakref
 
 import background_helper
 import cv2
@@ -235,12 +238,48 @@ def get_export_proxy(
         camera_model,
         marker_cache_path,
     )
-    proxy = background_helper.IPC_Logging_Task_Proxy(
-        "Offline Surface Tracker Exporter",
-        exporter.save_surface_statisics_to_file,
-        context=mp_context,
-    )
+    name = "Offline Surface Tracker Exporter"
+    if mp_context.get_start_method() == "fork":
+        return background_helper.IPC_Logging_Task_Proxy(
+            name, exporter.save_surface_statisics_to_file, context=mp_context
+        )
+
+    # Spawned processes cannot receive the full recording as one process argument.
+    snapshot = tempfile.NamedTemporaryFile(prefix="pupil-surface-export-", delete=False)
+    try:
+        with snapshot:
+            pickle.dump(exporter, snapshot, protocol=pickle.HIGHEST_PROTOCOL)
+        proxy = background_helper.IPC_Logging_Task_Proxy(
+            name, _export_from_snapshot, args=(snapshot.name,), context=mp_context
+        )
+    except BaseException:
+        _remove_export_snapshot(snapshot.name)
+        raise
+
+    # The worker removes the snapshot after reading it. Also clean up the snapshot
+    # if the proxy is dropped before the worker can open it.
+    weakref.finalize(proxy, _remove_export_snapshot, snapshot.name)
     return proxy
+
+
+def _export_from_snapshot(path):
+    try:
+        with open(path, "rb") as snapshot:
+            exporter = pickle.load(snapshot)
+    finally:
+        _remove_export_snapshot(path)
+    yield from exporter.save_surface_statisics_to_file()
+
+
+def _remove_export_snapshot(path):
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+    except PermissionError:
+        # On Windows the parent cannot remove a file that the worker is reading.
+        # The worker removes it after it closes the file.
+        pass
 
 
 class Exporter:
