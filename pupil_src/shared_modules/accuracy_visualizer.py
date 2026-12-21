@@ -409,13 +409,15 @@ class Accuracy_Visualizer(Plugin):
             self.precision = results.precision
             logger.info(f"Angular precision: {results.precision.result:.3f} degrees")
 
-        self.error_lines = results.error_lines
+        # pyglui iterates over these points every frame. Convert them once so
+        # drawing does not repeatedly index NumPy rows and scalars.
+        self.error_lines = results.error_lines.tolist()
         ref_locations = results.correlation.norm_space[1::2, :]
         if len(ref_locations) >= 3:
             try:
                 # requires at least 3 points
                 hull = scipy.spatial.ConvexHull(ref_locations)
-                self.calibration_area = hull.points[hull.vertices, :]
+                self.calibration_area = hull.points[hull.vertices, :].tolist()
             except scipy.spatial.qhull.QhullError:
                 logger.warning("Calibration area could not be calculated")
                 logger.debug(traceback.format_exc())
